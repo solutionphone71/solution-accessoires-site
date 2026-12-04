@@ -69,7 +69,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/img/logo-ui.webp" type="image/webp">
 <link rel="stylesheet" href="boutique.css?v=2">
-<link rel="stylesheet" href="accueil.css?v=7">
+<link rel="stylesheet" href="accueil.css?v=8">
 <link rel="stylesheet" href="boutiques.css?v=1">
 <script src="/consent-tracking.js?v=3"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","G-3QP90K1TLM");</script>
@@ -136,13 +136,147 @@
 (function(){
   var URL_API = 'https://vps-8066c206.vps.ovh.net/api/public/catalog?resource=stock';
   var WA = '33783921884';
+  var SP_IPHONE_BASE = 'https://solution-phone.fr/img/iphone-models/';
+  var SP_IPHONE_MODELS = [
+    ['17 pro max', 'iphone-17-pro-max-colors.webp'],
+    ['17 pro', 'iphone-17-pro-colors.webp'],
+    ['17e', 'iphone-17e-colors.webp'],
+    ['17', 'iphone-17-colors.webp'],
+    ['air', 'iphone-air-colors.webp'],
+    ['16 pro max', 'iphone-16-pro-max-colors.webp'],
+    ['16 pro', 'iphone-16-pro-colors.webp'],
+    ['16 plus', 'iphone-16-plus-colors.webp'],
+    ['16e', 'iphone-16e-colors.webp'],
+    ['16', 'iphone-16-colors.webp'],
+    ['15 pro max', 'fall-2023-iphone-colors-iphone-15-pro-max.webp'],
+    ['15 pro', 'fall-2023-iphone-colors-iphone-15-pro.webp'],
+    ['15 plus', 'fall-2023-iphone-colors-iphone-15-plus.webp'],
+    ['15', 'fall-2023-iphone-colors-iphone-15.webp'],
+    ['14 pro max', 'iphone-14-pro-max-colors.webp'],
+    ['14 pro', 'iphone-14-pro-colors.webp'],
+    ['14 plus', 'iphone-14-plus-colors-spring-2023.webp'],
+    ['14', 'iphone-14-colors-spring-2023.webp'],
+    ['13 pro max', '2022-spring-iphone13-pro-max-colors.webp'],
+    ['13 pro', '2022-spring-iphone13-pro-colors.webp'],
+    ['13 mini', '2022-iphone13-mini-colors.webp'],
+    ['13', '2022-spring-iphone13-colors.webp'],
+    ['12 pro max', 'iphone12-pro-max-colors.jpg'],
+    ['12 pro', 'iphone12-pro-colors.jpg'],
+    ['12 mini', '2021-iphone12-mini-colors.webp'],
+    ['12', '2021-iphone12-colors.webp'],
+    ['11 pro max', 'identify-iphone-11pro-max.jpg'],
+    ['11 pro', 'identify-iphone-11pro.jpg'],
+    ['11', 'identify-iphone-11-colors.jpg'],
+    ['xs max', 'iphone-xs-max-colors.jpg'],
+    ['xs', 'iphone-xs-colors.jpg'],
+    ['xr', 'identify-iphone-xr-colors.jpg'],
+    ['x', 'iphone-x-colors.jpg'],
+    ['8 plus', 'iphone-8plus-colors.jpg'],
+    ['8', 'iphone-8-colors.jpg'],
+    ['7 plus', 'iphone7plus-colors.jpg'],
+    ['7', 'iphone7-colors.jpg'],
+    ['6s plus', 'iphone-6splus-colors.jpg'],
+    ['6s', 'iphone-6s-colors.jpg'],
+    ['6 plus', 'iphone-iphone6plus-colors.jpg'],
+    ['6', 'iphone-iphone6-colors.jpg']
+  ];
+  var IPHONE_START = /^(1[0-9]e?|se[0-9]?|xr|xs|x|[4-9]s?|[5]c)$/;
+  var COLOR_WORDS = { noire: 'noir', blanche: 'blanc', grise: 'gris', verte: 'vert', violette: 'violet', doree: 'or', dore: 'or' };
   var rows = [];
+
   function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];}); }
-  function isIphone(m){ return /\biphone\b/i.test(m||'') || /^(1[1-7]e?|se|xr|xs|x)\b/i.test(String(m||'').trim()); }
+  function deaccent(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function cap(w){ return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+  function tokens(raw){
+    var s = deaccent(raw).toLowerCase()
+      .replace(/\+/g, ' plus ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\bpo\s*max\b/g, 'pro max')
+      .replace(/\bpromax\b/g, 'pro max')
+      .replace(/\b([45])\s+g\b/g, '$1g')
+      .trim();
+    return s ? s.split(/\s+/) : [];
+  }
+  function isIphone(m){
+    var t = tokens(m);
+    if (!t.length || t.indexOf('ipad') >= 0) return false;
+    var first = t[0] || '';
+    return t.indexOf('iphone') >= 0 || IPHONE_START.test(first) || (first === 'ip' && IPHONE_START.test(t[1] || ''));
+  }
+  function normalizeIphoneName(raw){
+    var t = tokens(raw).filter(function(w){
+      return ['iphone', 'ip', 'apple', 'dual', 'sim', 'dualsim', 'ram'].indexOf(w) < 0 && !/^\d+(gb|tb)$/.test(w);
+    });
+    var joined = ' ' + t.join(' ') + ' ';
+    if (t.some(function(w){ return /^se[0-9]?$/.test(w); })){
+      if (/ (2022|se3|3|3e|3eme|3rd|5g) /.test(joined)) return { name: 'iPhone SE (2022)', uncertainSE: false };
+      if (/ (2020|se2|2|2e|2eme|2nd) /.test(joined)) return { name: 'iPhone SE (2020)', uncertainSE: false };
+      if (/ (2016|se1|1|1re|1ere|1st) /.test(joined)) return { name: 'iPhone SE (2016)', uncertainSE: false };
+      return { name: 'iPhone SE', uncertainSE: true };
+    }
+    var rest = t.filter(function(w){ return w !== '5g' && w !== '4g'; });
+    var gen = rest[0] || '';
+    var genLabel = ({ xr: 'XR', xs: 'XS', x: 'X', air: 'Air' })[gen] || gen;
+    var variants = rest.slice(1).map(function(w){ return ({ pro: 'Pro', max: 'Max', plus: 'Plus', mini: 'mini' })[w] || cap(w); });
+    return { name: ['iPhone', genLabel].concat(variants).join(' ').trim(), uncertainSE: false };
+  }
+  function normalizeStorage(s){
+    if (s == null || s === '') return '';
+    var str = String(s).trim();
+    if (/go|gb/i.test(str)) return str.replace(/\s*(go|gb)$/i, ' Go');
+    if (/to|tb/i.test(str)) return str.replace(/\s*(to|tb)$/i, ' To');
+    var n = Number(str);
+    if (!n) return str;
+    return n >= 1000 ? Math.round(n / 1000) + ' To' : n + ' Go';
+  }
+  function normalizeColor(c){
+    var s = String(c || '').trim().replace(/\s+/g, ' ');
+    if (!s) return '';
+    if (/product\s*\)?\s*red/i.test(s)) return '(PRODUCT)RED';
+    var low = s.toLowerCase();
+    var key = deaccent(low);
+    if (COLOR_WORDS[key]) low = COLOR_WORDS[key];
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  }
+  function colorToHex(c){
+    if (!c) return '';
+    var map = {
+      'noir':'#1d1d1f','minuit':'#2c2c2e','graphite':'#54524f','sidéral':'#3a3a3c',
+      'blanc':'#f5f5f7','argent':'#d9d9dc','lumière stellaire':'#ece8e1','beige':'#d8ccb8','sable':'#c9b79c',
+      'or':'#e3c89d','rose':'#f4c7c7','rouge':'#b8050f','(product)red':'#b8050f',
+      'bleu nuit':'#2a3a5c','bleu':'#4c6fa1','vert':'#4b5945','violet intense':'#594f63','violet':'#9a7fb3','mauve':'#c2a9d6','lilas':'#c9b5d4',
+      'titane naturel':'#c5b9a5','titane bleu':'#4c5a6a','titane blanc':'#e6e4df','titane noir':'#35352f','gris titane':'#8a8780',
+      'jaune':'#f4d35e','orange':'#e08a3c','gris':'#8a8d8f','corail':'#ff7e67'
+    };
+    var k = String(c).toLowerCase().trim();
+    if (map[k]) return map[k];
+    for (var key in map) { if (k.indexOf(key) >= 0) return map[key]; }
+    return '';
+  }
+  function resolveIphoneImg(modelName, uncertainSE){
+    if (uncertainSE) return '';
+    var k = deaccent(modelName).toLowerCase().replace(/\b(apple|iphone)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (/(^| )se([ 0-9]|$)/.test(k)){
+      if (/\b(2022|3|3e|se3)\b/.test(k)) return SP_IPHONE_BASE + 'iphone-se-3rd-gen-colors.webp';
+      if (/\b(2020|2|2e|se2)\b/.test(k)) return SP_IPHONE_BASE + 'iphone-se-2nd-gen-colors.jpg';
+      return SP_IPHONE_BASE + 'iphone-se-colors.jpg';
+    }
+    for (var i = 0; i < SP_IPHONE_MODELS.length; i++){
+      var key = SP_IPHONE_MODELS[i][0];
+      if (k === key || k.indexOf(key + ' ') === 0 || k.indexOf(' ' + key + ' ') >= 0) return SP_IPHONE_BASE + SP_IPHONE_MODELS[i][1];
+    }
+    return '';
+  }
+  function cleanPhotoUrl(u){
+    var s = String(u || '').trim();
+    if (!s || /boutique-solution-accessoires/i.test(s)) return '';
+    return s;
+  }
+
   function render(){
-    var q = (document.getElementById('ipFilter').value || '').toLowerCase().trim();
+    var q = deaccent(document.getElementById('ipFilter').value || '').toLowerCase().trim();
     var list = rows.filter(function(r){
-      return !q || (r.label.toLowerCase().indexOf(q) !== -1);
+      return !q || (deaccent(r.label).toLowerCase().indexOf(q) !== -1);
     });
     document.getElementById('ipCount').textContent = list.length;
     var box = document.getElementById('ipList');
@@ -150,14 +284,20 @@
       box.innerHTML = '<p class="empty">Aucun iPhone ne correspond à ce filtre. Appelez le <a href="tel:+33602849953">06 02 84 99 53</a> pour connaître les arrivages du jour.</p>';
       return;
     }
-    box.innerHTML = '<ul class="plist">' + list.map(function(r){
+    var head = '<li class="plist-head plist-cols" aria-hidden="true"><span></span><span>Modèle</span><span class="h-storage">Stockage</span><span class="h-color">Couleur</span><span class="h-grade">État</span><span class="h-batt">Batterie</span><span class="r">Prix</span><span class="h-cta"></span></li>';
+    box.innerHTML = '<ul class="plist">' + head + list.map(function(r){
       var msg = encodeURIComponent('Bonjour Solution Accessoires, je souhaite réserver 48h cet iPhone : ' + r.label + ' à ' + r.price + ' €.');
+      var dot = r.colorHex ? '<span class="color-dot" style="background:' + r.colorHex + '" aria-hidden="true"></span>' : '';
+      var fbAttr = (r.fallback && r.fallback !== r.img) ? ' data-fb="' + esc(r.fallback) + '"' : '';
+      var imgHtml = r.img
+        ? '<img src="' + esc(r.img) + '"' + fbAttr + ' alt="' + esc(r.name + (r.color ? ' ' + r.color : '')) + '" width="52" height="52" loading="lazy" decoding="async" onerror="var fb=this.getAttribute(\'data-fb\');if(fb){this.removeAttribute(\'data-fb\');this.src=fb;}else{this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'glyph\'}));}">'
+        : '<span class="glyph" aria-hidden="true"></span>';
       return '<li><a class="prow plist-cols" href="https://wa.me/' + WA + '?text=' + msg + '" target="_blank" rel="noopener">'
-        + '<span class="p-img">' + (r.img ? '<img src="' + esc(r.img) + '" alt="' + esc(r.name) + '" loading="lazy">' : '<span class="glyph"></span>') + '</span>'
+        + '<span class="p-img">' + imgHtml + '</span>'
         + '<span class="p-model"><b>' + esc(r.name) + '</b><span class="p-sub">' + esc(r.sub) + '</span></span>'
         + '<span class="p-storage">' + esc(r.storage || '—') + '</span>'
-        + '<span class="p-color">' + esc(r.color || '—') + '</span>'
-        + '<span class="p-state"><span class="p-grade">' + esc(r.state) + '</span><span class="p-batt">' + esc(r.batt) + '</span></span>'
+        + '<span class="p-color">' + dot + esc(r.color || '—') + '</span>'
+        + '<span class="p-state"><span class="p-grade">' + esc(r.state) + '</span><span class="p-batt">' + r.battHtml + '</span></span>'
         + '<span class="p-price">' + r.price + '&nbsp;€</span>'
         + '<span class="p-cta">Réserver 48h ↗</span></a></li>';
     }).join('') + '</ul>';
@@ -167,17 +307,25 @@
     var s = (d && d.stock) || {};
     var all = (s.used || []).map(function(x){x._c='recon';return x;}).concat((s.new || []).map(function(x){x._c='neuf';return x;}));
     rows = all.filter(function(p){ return Number(p.vente) > 0 && isIphone(p.modele); }).map(function(p){
-      var name = /iphone/i.test(p.modele) ? String(p.modele).trim() : 'iPhone ' + String(p.modele).trim();
-      var storage = p.stockage ? (String(p.stockage).match(/go|to/i) ? p.stockage : p.stockage + ' Go') : '';
-      var color = p.couleur || '';
-      var state = p._c === 'neuf' ? 'Neuf' : (p.grade ? 'Grade ' + String(p.grade).toUpperCase() : 'Reconditionné');
-      var batt = p._c === 'neuf' ? '100 %' : (Number(p.batterie) > 0 ? 'Batterie ' + Math.round(Number(p.batterie)) + ' %' : 'Contrôlée');
+      var m = normalizeIphoneName(p.modele);
+      var name = m.name;
+      var storage = normalizeStorage(p.stockage);
+      var color = normalizeColor(p.couleur);
+      var state = p._c === 'neuf' ? 'Neuf' : (p.grade ? 'Grade ' + String(p.grade).trim().toUpperCase() : 'Reconditionné');
+      var batNum = Number(p.batterie);
+      var validBat = batNum >= 1 && batNum <= 100 ? Math.round(batNum) : null;
+      var battLabel = p._c === 'neuf' ? 'Batterie 100 %' : (validBat != null ? 'Batterie ' + validBat + ' %' : 'Contrôlée');
+      var battHtml = p._c === 'neuf' ? '100&nbsp;%' : (validBat != null ? '<span class="bl">Batterie </span>' + validBat + '&nbsp;%' : 'Contrôlée');
+      var apiPhoto = cleanPhotoUrl(p.photo_face || p.photo_dos);
+      var fallback = resolveIphoneImg(name, m.uncertainSE);
       return {
-        name: name, storage: storage, color: color, state: state, batt: batt,
-        sub: [storage, color, state, batt].filter(Boolean).join(' · '),
-        label: [name, storage, color, state].filter(Boolean).join(' · '),
+        name: name, storage: storage, color: color, colorHex: colorToHex(color), state: state,
+        batt: battLabel, battHtml: battHtml,
+        sub: [storage, color, state, battLabel].filter(Boolean).join(' · '),
+        label: [name, storage, color, state, battLabel].filter(Boolean).join(' · '),
         price: Number(p.vente),
-        img: p.photo_face || p.photo_dos || ''
+        img: apiPhoto || fallback,
+        fallback: fallback
       };
     }).sort(function(a,b){ return a.price - b.price; });
     render();

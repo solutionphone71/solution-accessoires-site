@@ -61,7 +61,7 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" href="/img/logo-ui.webp" type="image/webp">
 <link rel="stylesheet" href="boutique.css?v=2">
-<link rel="stylesheet" href="accueil.css?v=7">
+<link rel="stylesheet" href="accueil.css?v=8">
 <link rel="stylesheet" href="boutiques.css?v=1">
 <script src="/consent-tracking.js?v=3"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","G-3QP90K1TLM");</script>
@@ -125,26 +125,173 @@
 (function(){
   var URL_API = 'https://vps-8066c206.vps.ovh.net/api/public/catalog?resource=stock';
   var WA = '33783921884';
+  var SP_DEVICE_BASE = 'https://solution-phone.fr/img/device-models/';
+  var IPHONE_START = /^(1[0-9]e?|se[0-9]?|xr|xs|x|[4-9]s?|[5]c)$/;
+  var SUPPLIER_NOISE = [
+    's901', 's906', 's908', 's911', 's916', 's918', 's921', 's926', 's928', 's931', 's936', 's938',
+    'dual', 'sim', 'dualsim', '4gb', '6gb', '8gb', '12gb', '16gb', 'ram',
+    '32gb', '64gb', '128gb', '256gb', '512gb', '1tb'
+  ];
+  var SAMSUNG_COLOR_NOISE = [
+    'black', 'white', 'graphite', 'marble', 'gray', 'grey', 'onyx', 'phantom', 'cream', 'lavender', 'awesome'
+  ];
+  var BRAND_CASE = { oppo: 'Oppo', oneplus: 'OnePlus', huawei: 'Huawei', honor: 'Honor', motorola: 'Motorola', moto: 'Moto',
+    nothing: 'Nothing', sony: 'Sony', xperia: 'Xperia', nokia: 'Nokia', realme: 'realme', vivo: 'vivo', google: 'Google' };
+  var COLOR_WORDS = { noire: 'noir', blanche: 'blanc', grise: 'gris', verte: 'vert', violette: 'violet', doree: 'or', dore: 'or' };
   var rows = [];
+
   function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];}); }
-  function isApple(m){ return /\b(iphone|ipad)\b/i.test(m||'') || /^(1[1-7]e?|se|xr|xs|x)\b/i.test(String(m||'').trim()); }
+  function deaccent(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function cap(w){ return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
+  function without(list, drop){ return list.filter(function(t){ return drop.indexOf(t) < 0; }); }
+  function tokens(raw){
+    var s = deaccent(raw).toLowerCase()
+      .replace(/\+/g, ' plus ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\bpo\s*max\b/g, 'pro max')
+      .replace(/\bpromax\b/g, 'pro max')
+      .replace(/\b([45])\s+g\b/g, '$1g')
+      .trim();
+    return s ? s.split(/\s+/) : [];
+  }
+  function cleanSupplierTokens(list, extraDrop){
+    var drop = SUPPLIER_NOISE.concat(extraDrop || []);
+    return list.filter(function(w){
+      if (drop.indexOf(w) >= 0) return false;
+      if (/^(sm|s9\d{2}[a-z]?|g99\d[a-z]?|\d+(gb|tb))$/.test(w)) return false;
+      return true;
+    });
+  }
+  function isApple(m){
+    var t = tokens(m);
+    if (!t.length) return false;
+    var first = t[0] || '';
+    return t.indexOf('ipad') >= 0 || t.indexOf('iphone') >= 0 || IPHONE_START.test(first) || (first === 'ip' && IPHONE_START.test(t[1] || ''));
+  }
+  function normalizeAndroidModel(raw){
+    var t = tokens(raw);
+    var has = function(w){ return t.indexOf(w) >= 0; };
+    var first = t[0] || '';
+    if (has('samsung') || has('galaxy') || /^(zflip\d*|zfold\d*|s\d{2})$/.test(first) || (first === 'z' && /^(flip|fold)/.test(t[1] || ''))){
+      var cleaned = cleanSupplierTokens(without(t, ['samsung', 'galaxy']), SAMSUNG_COLOR_NOISE);
+      var s = ' ' + cleaned.join(' ') + ' ';
+      s = s.replace(/ z ?(flip|fold) ?(\d*) /g, function(m, kind, n){ return ' Z ' + cap(kind) + n + ' '; });
+      s = s.replace(/ zflip(\d*) /g, ' Z Flip$1 ').replace(/ zfold(\d*) /g, ' Z Fold$1 ');
+      var words = s.trim().split(/\s+/).filter(Boolean).map(function(w){
+        if (/^[a-z]\d+[a-z]?$/.test(w)) return w.toUpperCase();
+        if (w === '5g' || w === '4g') return w.toUpperCase();
+        if (w === 'fe') return 'FE';
+        if (w === 'ultra' || w === 'lite' || w === 'edge' || w === 'note') return cap(w);
+        if (w === 'plus') return '+';
+        return w.charAt(0) === w.charAt(0).toUpperCase() ? w : cap(w);
+      });
+      var firstWord = words[0] || '';
+      var letter = firstWord.charAt(0);
+      return { name: ('Samsung Galaxy ' + words.join(' ')).replace(/ \+/g, '+').trim(),
+        family: letter === 'S' ? 'galaxy s' : letter === 'Z' ? 'galaxy z' : letter === 'A' ? 'galaxy a' : 'galaxy' };
+    }
+    if (has('redmi') || has('xiaomi') || has('poco') || (first === 'note' && /^1[1-9]$/.test(t[1] || ''))){
+      var xr = cleanSupplierTokens(without(t, ['xiaomi']));
+      if (xr[0] === 'note') xr = ['redmi'].concat(xr);
+      var xw = xr.map(function(w){
+        if (w === '5g' || w === '4g') return w.toUpperCase();
+        if (w === 'poco') return 'POCO';
+        if (w === 'plus') return '+';
+        if (/^[a-z]\d+[a-z]?$/.test(w)) return w.toUpperCase();
+        return cap(w);
+      });
+      return { name: ('Xiaomi ' + xw.join(' ')).replace(/ \+/g, '+'), family: 'xiaomi' };
+    }
+    if (has('pixel')){
+      var pr = cleanSupplierTokens(without(t, ['google', 'pixel']));
+      var pw = pr.map(function(w){ return w === 'xl' ? 'XL' : w === '5g' ? '5G' : /^\d/.test(w) ? w : cap(w); });
+      return { name: ['Google Pixel'].concat(pw).join(' '), family: 'google pixel' };
+    }
+    var gr = cleanSupplierTokens(t);
+    if (!gr.length) return { name: String(raw || '').trim(), family: 'autre' };
+    var gw = gr.map(function(w){
+      if (BRAND_CASE[w]) return BRAND_CASE[w];
+      if (w === '5g' || w === '4g') return w.toUpperCase();
+      if (/^[a-z]\d+[a-z]*$/.test(w)) return w.charAt(0).toUpperCase() + w.slice(1);
+      return /^\d/.test(w) ? w : cap(w);
+    });
+    return { name: gw.join(' '), family: gw[0].toLowerCase() };
+  }
+  function resolveAndroidImg(m){
+    var low = String(m.name || '').toLowerCase();
+    var fam = String(m.family || '').toLowerCase();
+    if (fam.indexOf('galaxy') >= 0 || /\b(samsung|galaxy)\b/.test(low)){
+      if (fam === 'galaxy z' || /\bz\s*(flip|fold)/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-z-flip.png';
+      if (/\bultra\b/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-s-ultra.png';
+      if (fam === 'galaxy a' || /\bgalaxy\s+a\d|\ba\d{2}\b/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-a.png';
+      return SP_DEVICE_BASE + 'samsung-galaxy-s.png';
+    }
+    if (fam === 'xiaomi' || /\b(xiaomi|redmi|poco)\b/.test(low)) return SP_DEVICE_BASE + 'xiaomi-redmi-note.png';
+    if (fam === 'honor' || /\bhonor\b/.test(low)) return SP_DEVICE_BASE + 'honor-smartphone.png';
+    if (fam === 'google pixel' || /\bpixel\b/.test(low)) return SP_DEVICE_BASE + 'google-pixel.png';
+    return '';
+  }
+  function normalizeStorage(s){
+    if (s == null || s === '') return '';
+    var str = String(s).trim();
+    if (/go|gb/i.test(str)) return str.replace(/\s*(go|gb)$/i, ' Go');
+    if (/to|tb/i.test(str)) return str.replace(/\s*(to|tb)$/i, ' To');
+    var n = Number(str);
+    if (!n) return str;
+    return n >= 1000 ? Math.round(n / 1000) + ' To' : n + ' Go';
+  }
+  function normalizeColor(c){
+    var s = String(c || '').trim().replace(/\s+/g, ' ');
+    if (!s) return '';
+    var low = s.toLowerCase();
+    var key = deaccent(low);
+    if (COLOR_WORDS[key]) low = COLOR_WORDS[key];
+    return low.charAt(0).toUpperCase() + low.slice(1);
+  }
+  function colorToHex(c){
+    if (!c) return '';
+    var map = {
+      'noir':'#1d1d1f','minuit':'#2c2c2e','graphite':'#54524f','sidéral':'#3a3a3c',
+      'blanc':'#f5f5f7','argent':'#d9d9dc','lumière stellaire':'#ece8e1','beige':'#d8ccb8','sable':'#c9b79c',
+      'or':'#e3c89d','rose':'#f4c7c7','rouge':'#b8050f',
+      'bleu nuit':'#2a3a5c','bleu':'#4c6fa1','vert':'#4b5945','violet intense':'#594f63','violet':'#9a7fb3','mauve':'#c2a9d6','lilas':'#c9b5d4',
+      'titane naturel':'#c5b9a5','titane bleu':'#4c5a6a','titane blanc':'#e6e4df','titane noir':'#35352f','gris titane':'#8a8780',
+      'jaune':'#f4d35e','orange':'#e08a3c','gris':'#8a8d8f','corail':'#ff7e67'
+    };
+    var k = String(c).toLowerCase().trim();
+    if (map[k]) return map[k];
+    for (var key in map) { if (k.indexOf(key) >= 0) return map[key]; }
+    return '';
+  }
+  function cleanPhotoUrl(u){
+    var s = String(u || '').trim();
+    if (!s || /boutique-solution-accessoires/i.test(s)) return '';
+    return s;
+  }
+
   function render(){
-    var q = (document.getElementById('andFilter').value || '').toLowerCase().trim();
-    var list = rows.filter(function(r){ return !q || (r.label.toLowerCase().indexOf(q) !== -1); });
+    var q = deaccent(document.getElementById('andFilter').value || '').toLowerCase().trim();
+    var list = rows.filter(function(r){ return !q || (deaccent(r.label).toLowerCase().indexOf(q) !== -1); });
     document.getElementById('andCount').textContent = list.length;
     var box = document.getElementById('andList');
     if(!list.length){
       box.innerHTML = '<p class="empty">Consultez nos arrivages du jour au <a href="tel:+33602849953">06 02 84 99 53</a> ou sur <a href="./#reconditionnes">toute la vitrine reconditionnés</a>.</p>';
       return;
     }
-    box.innerHTML = '<ul class="plist">' + list.map(function(r){
+    var head = '<li class="plist-head plist-cols" aria-hidden="true"><span></span><span>Modèle</span><span class="h-storage">Stockage</span><span class="h-color">Couleur</span><span class="h-grade">État</span><span class="h-batt">Batterie</span><span class="r">Prix</span><span class="h-cta"></span></li>';
+    box.innerHTML = '<ul class="plist">' + head + list.map(function(r){
       var msg = encodeURIComponent('Bonjour Solution Accessoires, je souhaite réserver 48h ce smartphone : ' + r.label + ' à ' + r.price + ' €.');
+      var dot = r.colorHex ? '<span class="color-dot" style="background:' + r.colorHex + '" aria-hidden="true"></span>' : '';
+      var fbAttr = (r.fallback && r.fallback !== r.img) ? ' data-fb="' + esc(r.fallback) + '"' : '';
+      var imgHtml = r.img
+        ? '<img src="' + esc(r.img) + '"' + fbAttr + ' alt="' + esc(r.name + (r.color ? ' ' + r.color : '')) + '" width="52" height="52" loading="lazy" decoding="async" onerror="var fb=this.getAttribute(\'data-fb\');if(fb){this.removeAttribute(\'data-fb\');this.src=fb;}else{this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'glyph\'}));}">'
+        : '<span class="glyph" aria-hidden="true"></span>';
       return '<li><a class="prow plist-cols" href="https://wa.me/' + WA + '?text=' + msg + '" target="_blank" rel="noopener">'
-        + '<span class="p-img">' + (r.img ? '<img src="' + esc(r.img) + '" alt="' + esc(r.name) + '" loading="lazy">' : '<span class="glyph"></span>') + '</span>'
+        + '<span class="p-img">' + imgHtml + '</span>'
         + '<span class="p-model"><b>' + esc(r.name) + '</b><span class="p-sub">' + esc(r.sub) + '</span></span>'
         + '<span class="p-storage">' + esc(r.storage || '—') + '</span>'
-        + '<span class="p-color">' + esc(r.color || '—') + '</span>'
-        + '<span class="p-state"><span class="p-grade">' + esc(r.state) + '</span></span>'
+        + '<span class="p-color">' + dot + esc(r.color || '—') + '</span>'
+        + '<span class="p-state"><span class="p-grade">' + esc(r.state) + '</span><span class="p-batt">' + r.battHtml + '</span></span>'
         + '<span class="p-price">' + r.price + '&nbsp;€</span>'
         + '<span class="p-cta">Réserver 48h ↗</span></a></li>';
     }).join('') + '</ul>';
@@ -154,16 +301,25 @@
     var s = (d && d.stock) || {};
     var all = (s.used || []).map(function(x){x._c='recon';return x;}).concat((s.new || []).map(function(x){x._c='neuf';return x;}));
     rows = all.filter(function(p){ return Number(p.vente) > 0 && !isApple(p.modele); }).map(function(p){
-      var name = String(p.modele || '').trim();
-      var storage = p.stockage ? (String(p.stockage).match(/go|to/i) ? p.stockage : p.stockage + ' Go') : '';
-      var color = p.couleur || '';
-      var state = p._c === 'neuf' ? 'Neuf' : (p.grade ? 'Grade ' + String(p.grade).toUpperCase() : 'Reconditionné');
+      var m = normalizeAndroidModel(p.modele);
+      var name = m.name;
+      var storage = normalizeStorage(p.stockage);
+      var color = normalizeColor(p.couleur);
+      var state = p._c === 'neuf' ? 'Neuf' : (p.grade ? 'Grade ' + String(p.grade).trim().toUpperCase() : 'Reconditionné');
+      var batNum = Number(p.batterie);
+      var validBat = batNum >= 1 && batNum <= 100 ? Math.round(batNum) : null;
+      var battLabel = p._c === 'neuf' ? 'Batterie 100 %' : (validBat != null ? 'Batterie ' + validBat + ' %' : 'Contrôlée');
+      var battHtml = p._c === 'neuf' ? '100&nbsp;%' : (validBat != null ? '<span class="bl">Batterie </span>' + validBat + '&nbsp;%' : 'Contrôlée');
+      var apiPhoto = cleanPhotoUrl(p.photo_face || p.photo_dos);
+      var fallback = resolveAndroidImg(m);
       return {
-        name: name, storage: storage, color: color, state: state,
-        sub: [storage, color, state].filter(Boolean).join(' · '),
-        label: [name, storage, color, state].filter(Boolean).join(' · '),
+        name: name, storage: storage, color: color, colorHex: colorToHex(color), state: state,
+        batt: battLabel, battHtml: battHtml,
+        sub: [storage, color, state, battLabel].filter(Boolean).join(' · '),
+        label: [name, storage, color, state, battLabel].filter(Boolean).join(' · '),
         price: Number(p.vente),
-        img: p.photo_face || p.photo_dos || ''
+        img: apiPhoto || fallback,
+        fallback: fallback
       };
     }).sort(function(a,b){ return a.price - b.price; });
     render();

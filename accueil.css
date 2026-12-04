@@ -120,15 +120,16 @@
 .result-count { font-size: 13px; color: var(--muted); margin-left: auto; }
 
 .plist { list-style: none; border-top: 1px solid var(--line); }
-.plist-cols { display: grid; grid-template-columns: 56px minmax(0, 2.2fr) 90px minmax(0, 1.3fr) 84px 80px 96px 110px; align-items: center; column-gap: 16px; }
+.plist-cols { display: grid; grid-template-columns: 60px minmax(0, 2.2fr) 90px minmax(0, 1.3fr) 84px 86px 96px 110px; align-items: center; column-gap: 16px; }
 .plist-head { padding: 10px 8px; font-size: 12px; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--line); }
 .plist-group { padding: 22px 8px 8px; font-size: 13px; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
 .plist-group b { color: var(--ink); font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
-.prow { padding: 10px 8px; border-bottom: 1px solid var(--line); min-height: 72px; color: var(--ink); transition: background .12s; }
+.prow { padding: 10px 8px; border-bottom: 1px solid var(--line); min-height: 76px; color: var(--ink); transition: background .14s; }
 .prow:hover { background: #fafafa; }
-.p-img { width: 56px; height: 56px; border-radius: 10px; background: var(--soft); display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.p-img img { width: 90%; height: 90%; object-fit: contain; mix-blend-mode: multiply; }
-.p-img .glyph { width: 16px; height: 28px; border: 2px solid #b8b8bd; border-radius: 5px; }
+.p-img { width: 60px; height: 60px; padding: 4px; border-radius: 12px; background: linear-gradient(180deg, #ffffff 0%, #f5f5f7 100%); border: 1px solid rgba(0,0,0,.06); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.p-img img { width: 100%; height: 100%; object-fit: contain; object-position: center; mix-blend-mode: multiply; transition: transform .22s ease; }
+.prow:hover .p-img img { transform: scale(1.05); }
+.p-img .glyph { width: 18px; height: 30px; border: 2px solid #b8b8bd; border-radius: 5px; }
 .p-model { min-width: 0; }
 .p-model b { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .p-sub { display: none; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -186,7 +187,7 @@
   .cats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hydro-grid { grid-template-columns: repeat(5, minmax(150px, 1fr)); overflow-x: auto; scrollbar-width: none; }
-  .plist-cols { grid-template-columns: 52px minmax(0, 2fr) 80px minmax(0, 1fr) 76px 72px 88px 96px; column-gap: 12px; }
+  .plist-cols { grid-template-columns: 60px minmax(0, 2fr) 80px minmax(0, 1fr) 76px 76px 88px 96px; column-gap: 12px; }
   .checks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .promises { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -201,13 +202,13 @@
   .order-card .om-img { padding: 16px; }
   .order-card .om-img img { max-height: 160px; }
   /* Liste téléphones compacte : photo | modèle (+ stockage · couleur) | état | prix */
-  .plist-cols { grid-template-columns: 48px minmax(0, 1fr) 76px 76px; column-gap: 12px; }
+  .plist-cols { grid-template-columns: 52px minmax(0, 1fr) 80px 78px; column-gap: 12px; }
   .plist-head .h-storage, .plist-head .h-color, .plist-head .h-batt, .plist-head .h-cta, .p-storage, .p-color, .p-cta { display: none; }
   .p-sub { display: block; }
   .p-state { display: flex; flex-direction: column; min-width: 0; }
   .p-grade { font-size: 13px; font-weight: 700; color: var(--ink); }
   .p-batt { font-size: 12px; color: var(--muted); }
-  .p-img { width: 48px; height: 48px; }
+  .p-img { width: 52px; height: 52px; }
   .plist-head .h-grade::after { content: ' / batterie'; }
 }
 @media (max-width: 640px) {
@@ -235,11 +236,11 @@
   .hydro-grid .pcard { flex: 0 0 150px; scroll-snap-align: start; }
   .pcard .pname { font-size: 13px; margin-top: 8px; }
   .pcard .pprice { font-size: 16px; }
-  .plist-cols { grid-template-columns: 44px minmax(0, 1fr) 62px 62px; column-gap: 10px; }
-  .prow { padding: 10px 2px; min-height: 64px; }
+  .plist-cols { grid-template-columns: 52px minmax(0, 1fr) 66px 64px; column-gap: 8px; }
+  .prow { padding: 10px 2px; min-height: 68px; }
   .plist-head { padding: 8px 2px; }
   .plist-group { padding: 18px 2px 8px; }
-  .p-img { width: 44px; height: 44px; }
+  .p-img { width: 52px; height: 52px; }
   .p-model b { font-size: 14px; }
   .p-grade { font-size: 12px; }
   .p-batt { font-size: 11.5px; }

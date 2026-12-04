@@ -76,7 +76,7 @@
 <link rel="icon" href="/img/logo-ui.webp" type="image/webp">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="boutique.css?v=2">
-<link rel="stylesheet" href="accueil.css?v=7">
+<link rel="stylesheet" href="accueil.css?v=8">
 <link rel="stylesheet" href="boutiques.css?v=1">
 <script src="/consent-tracking.js?v=3"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag("js",new Date());gtag("config","G-3QP90K1TLM");</script>
@@ -600,25 +600,43 @@ function loadStock(){
 // « IPHONE 15 PROMAX » → « iPhone 15 Pro Max », « iPhone SE 3. Gen 5G 2022 » → « iPhone SE (2022) »,
 // « zflip 5 » → « Samsung Galaxy Z Flip5 », « NOTE 13 PRO 5G » → « Xiaomi Redmi Note 13 Pro 5G »,
 // « IPad 11th » → « iPad (11e génération) » (rangé dans « Tablettes »).
-function deaccent(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function deaccent(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
 function tokens(raw){
   var s = deaccent(raw).toLowerCase()
     .replace(/\+/g, ' plus ')
     .replace(/[^a-z0-9]+/g, ' ')
     .replace(/\bpo\s*max\b/g, 'pro max')
     .replace(/\bpromax\b/g, 'pro max')
+    .replace(/\b([45])\s+g\b/g, '$1g')
     .trim();
   return s ? s.split(/\s+/) : [];
 }
 function cap(w){ return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }
 function without(list, drop){ return list.filter(function(t){ return drop.indexOf(t) < 0; }); }
+var SUPPLIER_NOISE = [
+  's901', 's906', 's908', 's911', 's916', 's918', 's921', 's926', 's928', 's931', 's936', 's938',
+  'dual', 'sim', 'dualsim', '4gb', '6gb', '8gb', '12gb', '16gb', 'ram',
+  '32gb', '64gb', '128gb', '256gb', '512gb', '1tb'
+];
+var SAMSUNG_COLOR_NOISE = [
+  'black', 'white', 'graphite', 'marble', 'gray', 'grey', 'onyx', 'phantom', 'cream', 'lavender', 'awesome'
+];
+function cleanSupplierTokens(list, extraDrop){
+  var drop = SUPPLIER_NOISE.concat(extraDrop || []);
+  return list.filter(function(w){
+    if (drop.indexOf(w) >= 0) return false;
+    if (/^(sm|s9\d{2}[a-z]?|g99\d[a-z]?|\d+(gb|tb))$/.test(w)) return false;
+    return true;
+  });
+}
 var IPHONE_START = /^(1[0-9]e?|se[0-9]?|xr|xs|x|[4-9]s?|[5]c)$/;
 function normalizeModel(raw){
   var t = tokens(raw);
   var has = function(w){ return t.indexOf(w) >= 0; };
   var first = t[0] || '';
   if (has('ipad')) return ipadName(without(t, ['ipad', 'apple']));
-  if (has('iphone') || IPHONE_START.test(first)) return iphoneName(without(t, ['iphone', 'apple']));
+  if (has('iphone') || IPHONE_START.test(first) || (first === 'ip' && IPHONE_START.test(t[1] || '')))
+    return iphoneName(without(t, ['iphone', 'ip', 'apple']));
   if (has('samsung') || has('galaxy') || /^(zflip\d*|zfold\d*|s\d{2})$/.test(first) || (first === 'z' && /^(flip|fold)/.test(t[1] || '')))
     return samsungName(without(t, ['samsung', 'galaxy']));
   if (has('redmi') || has('xiaomi') || has('poco') || (first === 'note' && /^1[1-9]$/.test(t[1] || '')))
@@ -628,24 +646,27 @@ function normalizeModel(raw){
 }
 function variantWord(w){ return ({ pro: 'Pro', max: 'Max', plus: 'Plus', mini: 'mini' })[w] || cap(w); }
 function iphoneName(rest){
+  rest = cleanSupplierTokens(rest);
   var joined = ' ' + rest.join(' ') + ' ';
   if (rest.some(function(w){ return /^se[0-9]?$/.test(w); })){
     var label = 'iPhone SE', rank = 9.1;
     if (/ (2022|se3|3|3e|3eme|3rd|5g) /.test(joined)) { label = 'iPhone SE (2022)'; rank = 9.3; }
     else if (/ (2020|se2|2|2e|2eme|2nd) /.test(joined)) { label = 'iPhone SE (2020)'; rank = 9.2; }
     else if (/ (2016|se1|1|1re|1ere|1st) /.test(joined)) { label = 'iPhone SE (2016)'; rank = 9.0; }
-    return { name: label, brand: 'iphone', family: 'iPhone SE', rank: rank };
+    return { name: label, brand: 'iphone', family: 'iPhone SE', rank: rank, isIphone: true, uncertainSE: label === 'iPhone SE' };
   }
   rest = without(rest, ['5g', '4g']);
   var gen = rest[0] || '';
   var genLabel = ({ xr: 'XR', xs: 'XS', x: 'X', air: 'Air' })[gen] || gen;
   var name = ['iPhone', genLabel].concat(rest.slice(1).map(variantWord)).join(' ').trim();
   var rank = gen === 'xr' || gen === 'xs' ? 10.5 : gen === 'x' ? 10 : gen === 'air' ? 17.1 : parseFloat(gen) || 0;
+  if (/^\d+e$/.test(gen)) rank -= 0.1;
   var family = genLabel ? 'iPhone ' + (/^\d+e$/.test(gen) ? gen.replace(/e$/, '') : genLabel) : 'iPhone';
-  return { name: name, brand: 'iphone', family: family, rank: rank };
+  return { name: name, brand: 'iphone', family: family, rank: rank, isIphone: true };
 }
 function samsungName(rest){
-  var s = ' ' + rest.join(' ') + ' ';
+  var cleaned = cleanSupplierTokens(rest, SAMSUNG_COLOR_NOISE);
+  var s = ' ' + cleaned.join(' ') + ' ';
   s = s.replace(/ z ?(flip|fold) ?(\d*) /g, function(m, kind, n){ return ' Z ' + cap(kind) + n + ' '; });
   s = s.replace(/ zflip(\d*) /g, ' Z Flip$1 ').replace(/ zfold(\d*) /g, ' Z Fold$1 ');
   var words = s.trim().split(/\s+/).filter(Boolean).map(function(w){
@@ -656,11 +677,18 @@ function samsungName(rest){
     if (w === 'plus') return '+';
     return w.charAt(0) === w.charAt(0).toUpperCase() ? w : cap(w);
   });
-  var letter = (words[0] || '').charAt(0);
+  var firstWord = words[0] || '';
+  var letter = firstWord.charAt(0);
+  var rank = 0;
+  var sMatch = /^S(\d{2})$/.exec(firstWord);
+  if (sMatch) rank = 10 + (parseInt(sMatch[1], 10) - 18) * 0.9;
+  else if (letter === 'Z') { var zNum = /(\d+)/.exec(words.join(' ')); rank = 10 + (zNum ? parseInt(zNum[1], 10) : 3); }
+  else if (/^A(\d{2})$/.test(firstWord)) { var aNum = parseInt(firstWord.slice(1), 10); rank = 6 + (aNum % 10) * 0.6 + Math.floor(aNum / 10) * 0.1; }
   return { name: ('Samsung Galaxy ' + words.join(' ')).replace(/ \+/g, '+').trim(), brand: 'samsung',
-    family: letter === 'S' ? 'Galaxy S' : letter === 'Z' ? 'Galaxy Z' : letter === 'A' ? 'Galaxy A' : 'Galaxy', rank: 0 };
+    family: letter === 'S' ? 'Galaxy S' : letter === 'Z' ? 'Galaxy Z' : letter === 'A' ? 'Galaxy A' : 'Galaxy', rank: rank };
 }
 function xiaomiName(rest){
+  rest = cleanSupplierTokens(rest);
   if (rest[0] === 'note') rest = ['redmi'].concat(rest);
   var words = rest.map(function(w){
     if (w === '5g' || w === '4g') return w.toUpperCase();
@@ -672,10 +700,12 @@ function xiaomiName(rest){
   return { name: ('Xiaomi ' + words.join(' ')).replace(/ \+/g, '+'), brand: 'autre', family: 'Xiaomi', rank: 0 };
 }
 function pixelName(rest){
+  rest = cleanSupplierTokens(rest);
   var words = rest.map(function(w){ return w === 'xl' ? 'XL' : w === '5g' ? '5G' : /^\d/.test(w) ? w : cap(w); });
   return { name: ['Google Pixel'].concat(words).join(' '), brand: 'autre', family: 'Google Pixel', rank: 0 };
 }
 function ipadName(rest){
+  rest = cleanSupplierTokens(rest);
   var genIdx = -1, genNum = '';
   rest.forEach(function(w, i){
     var m = /^(\d+)(th|e|eme|nd|rd|st|re|ere)$/.exec(w);
@@ -690,6 +720,7 @@ function ipadName(rest){
 var BRAND_CASE = { oppo: 'Oppo', oneplus: 'OnePlus', huawei: 'Huawei', honor: 'Honor', motorola: 'Motorola', moto: 'Moto',
   nothing: 'Nothing', sony: 'Sony', xperia: 'Xperia', nokia: 'Nokia', realme: 'realme', vivo: 'vivo', apple: 'Apple', google: 'Google' };
 function genericName(t, raw){
+  t = cleanSupplierTokens(t);
   if (!t.length) return { name: String(raw || '').trim(), brand: 'autre', family: 'Autres', rank: 0 };
   var words = t.map(function(w){
     if (BRAND_CASE[w]) return BRAND_CASE[w];
@@ -713,16 +744,97 @@ function colorToHex(c){
   if(!c) return '';
   var map = {
     'noir':'#1d1d1f','minuit':'#2c2c2e','graphite':'#54524f','sidéral':'#3a3a3c',
-    'blanc':'#f5f5f7','argent':'#d9d9dc','lumière stellaire':'#ece8e1','sable':'#c9b79c',
+    'blanc':'#f5f5f7','argent':'#d9d9dc','lumière stellaire':'#ece8e1','beige':'#d8ccb8','sable':'#c9b79c',
     'or':'#e3c89d','rose':'#f4c7c7','rouge':'#b8050f','(product)red':'#b8050f',
-    'bleu nuit':'#2a3a5c','bleu':'#4c6fa1','vert':'#4b5945','violet':'#9a7fb3','mauve':'#c2a9d6','lilas':'#c9b5d4',
-    'titane naturel':'#c5b9a5','titane bleu':'#4c5a6a','titane blanc':'#e6e4df','titane noir':'#35352f',
+    'bleu nuit':'#2a3a5c','bleu':'#4c6fa1','vert':'#4b5945','violet intense':'#594f63','violet':'#9a7fb3','mauve':'#c2a9d6','lilas':'#c9b5d4',
+    'titane naturel':'#c5b9a5','titane bleu':'#4c5a6a','titane blanc':'#e6e4df','titane noir':'#35352f','gris titane':'#8a8780',
     'jaune':'#f4d35e','orange':'#e08a3c','gris':'#8a8d8f','corail':'#ff7e67'
   };
   var k = String(c).toLowerCase().trim();
   if(map[k]) return map[k];
   for(var key in map){ if(k.indexOf(key) >= 0) return map[key]; }
   return '';
+}
+var SP_IPHONE_BASE = 'https://solution-phone.fr/img/iphone-models/';
+var SP_DEVICE_BASE = 'https://solution-phone.fr/img/device-models/';
+var SP_IPHONE_MODELS = [
+  ['17 pro max', 'iphone-17-pro-max-colors.webp'],
+  ['17 pro', 'iphone-17-pro-colors.webp'],
+  ['17e', 'iphone-17e-colors.webp'],
+  ['17', 'iphone-17-colors.webp'],
+  ['air', 'iphone-air-colors.webp'],
+  ['16 pro max', 'iphone-16-pro-max-colors.webp'],
+  ['16 pro', 'iphone-16-pro-colors.webp'],
+  ['16 plus', 'iphone-16-plus-colors.webp'],
+  ['16e', 'iphone-16e-colors.webp'],
+  ['16', 'iphone-16-colors.webp'],
+  ['15 pro max', 'fall-2023-iphone-colors-iphone-15-pro-max.webp'],
+  ['15 pro', 'fall-2023-iphone-colors-iphone-15-pro.webp'],
+  ['15 plus', 'fall-2023-iphone-colors-iphone-15-plus.webp'],
+  ['15', 'fall-2023-iphone-colors-iphone-15.webp'],
+  ['14 pro max', 'iphone-14-pro-max-colors.webp'],
+  ['14 pro', 'iphone-14-pro-colors.webp'],
+  ['14 plus', 'iphone-14-plus-colors-spring-2023.webp'],
+  ['14', 'iphone-14-colors-spring-2023.webp'],
+  ['13 pro max', '2022-spring-iphone13-pro-max-colors.webp'],
+  ['13 pro', '2022-spring-iphone13-pro-colors.webp'],
+  ['13 mini', '2022-iphone13-mini-colors.webp'],
+  ['13', '2022-spring-iphone13-colors.webp'],
+  ['12 pro max', 'iphone12-pro-max-colors.jpg'],
+  ['12 pro', 'iphone12-pro-colors.jpg'],
+  ['12 mini', '2021-iphone12-mini-colors.webp'],
+  ['12', '2021-iphone12-colors.webp'],
+  ['11 pro max', 'identify-iphone-11pro-max.jpg'],
+  ['11 pro', 'identify-iphone-11pro.jpg'],
+  ['11', 'identify-iphone-11-colors.jpg'],
+  ['xs max', 'iphone-xs-max-colors.jpg'],
+  ['xs', 'iphone-xs-colors.jpg'],
+  ['xr', 'identify-iphone-xr-colors.jpg'],
+  ['x', 'iphone-x-colors.jpg'],
+  ['8 plus', 'iphone-8plus-colors.jpg'],
+  ['8', 'iphone-8-colors.jpg'],
+  ['7 plus', 'iphone7plus-colors.jpg'],
+  ['7', 'iphone7-colors.jpg'],
+  ['6s plus', 'iphone-6splus-colors.jpg'],
+  ['6s', 'iphone-6s-colors.jpg'],
+  ['6 plus', 'iphone-iphone6plus-colors.jpg'],
+  ['6', 'iphone-iphone6-colors.jpg']
+];
+function resolveIphoneImg(modelName, uncertainSE){
+  if (uncertainSE) return '';
+  var k = deaccent(modelName).toLowerCase().replace(/\b(apple|iphone)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  if (/(^| )se([ 0-9]|$)/.test(k)){
+    if (/\b(2022|3|3e|se3)\b/.test(k)) return SP_IPHONE_BASE + 'iphone-se-3rd-gen-colors.webp';
+    if (/\b(2020|2|2e|se2)\b/.test(k)) return SP_IPHONE_BASE + 'iphone-se-2nd-gen-colors.jpg';
+    return SP_IPHONE_BASE + 'iphone-se-colors.jpg';
+  }
+  for (var i = 0; i < SP_IPHONE_MODELS.length; i++){
+    var key = SP_IPHONE_MODELS[i][0];
+    if (k === key || k.indexOf(key + ' ') === 0 || k.indexOf(' ' + key + ' ') >= 0) return SP_IPHONE_BASE + SP_IPHONE_MODELS[i][1];
+  }
+  return '';
+}
+function resolveDeviceImg(m){
+  if (!m || !m.name) return '';
+  if (m.brand === 'iphone' || m.isIphone) return resolveIphoneImg(m.name, m.uncertainSE);
+  var low = m.name.toLowerCase();
+  var fam = String(m.family || '').toLowerCase();
+  if (m.brand === 'samsung' || fam.indexOf('galaxy') >= 0){
+    if (fam === 'galaxy z' || /\bz\s*(flip|fold)/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-z-flip.png';
+    if (/\bultra\b/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-s-ultra.png';
+    if (fam === 'galaxy a' || /\bgalaxy\s+a\d|\ba\d{2}\b/.test(low)) return SP_DEVICE_BASE + 'samsung-galaxy-a.png';
+    return SP_DEVICE_BASE + 'samsung-galaxy-s.png';
+  }
+  if (fam === 'xiaomi' || /\b(xiaomi|redmi|poco)\b/.test(low)) return SP_DEVICE_BASE + 'xiaomi-redmi-note.png';
+  if (fam === 'honor' || /\bhonor\b/.test(low)) return SP_DEVICE_BASE + 'honor-smartphone.png';
+  if (fam === 'google pixel' || /\bpixel\b/.test(low)) return SP_DEVICE_BASE + 'google-pixel.png';
+  if (m.brand === 'tablette' || fam === 'ipad' || /\bipad\b/.test(low)) return SP_DEVICE_BASE + 'apple-ipad-modern.png';
+  return '';
+}
+function cleanPhotoUrl(u){
+  var s = String(u || '').trim();
+  if (!s || /boutique-solution-accessoires/i.test(s)) return '';
+  return s;
 }
 function normalizeStorage(s){
   if (s == null || s === '') return '';
@@ -741,6 +853,8 @@ function normalizeBattery(b){
 function normalize(p, cond){
   var m = normalizeModel(p.modele);
   var color = normalizeColor(p.couleur);
+  var apiPhoto = cleanPhotoUrl(p.photo_face || p.photo_dos);
+  var studioFallback = resolveDeviceImg(m);
   return {
     brand: m.brand,
     condition: cond,
@@ -753,7 +867,8 @@ function normalize(p, cond){
     grade: (cond === 'neuf') ? null : (String(p.grade || '').trim().toUpperCase() || null),
     price: Number(p.vente) || 0,
     battery_pct: (cond === 'neuf') ? null : normalizeBattery(p.batterie),
-    image_url: p.photo_face || p.photo_dos || '',
+    image_url: apiPhoto || studioFallback,
+    fallback_url: studioFallback,
     sold: false
   };
 }
@@ -803,8 +918,10 @@ function optimizeImageUrl(url, width){
 function euro(n){ return n + ' €'; }
 function rowHtml(item){
   var isNeuf = (item.condition||'').toLowerCase() === 'neuf';
-  var img = item.image_url
-    ? '<img src="' + optimizeImageUrl(item.image_url, 160) + '" alt="' + escapeHtml(item.model) + '" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'glyph\'}))">'
+  var primarySrc = optimizeImageUrl(item.image_url, 160);
+  var fbAttr = (item.fallback_url && item.fallback_url !== primarySrc) ? ' data-fb="' + escapeHtml(item.fallback_url) + '"' : '';
+  var img = primarySrc
+    ? '<img src="' + escapeHtml(primarySrc) + '"' + fbAttr + ' alt="' + escapeHtml(item.model) + '" width="52" height="52" loading="lazy" decoding="async" onerror="var fb=this.getAttribute(\'data-fb\');if(fb){this.removeAttribute(\'data-fb\');this.src=fb;}else{this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'glyph\'}));}">'
     : '<span class="glyph" aria-hidden="true"></span>';
   var dot = item.color_hex ? '<span class="color-dot" style="background:' + item.color_hex + '"></span>' : '';
   var state = isNeuf ? 'Neuf' : (item.grade ? 'Grade ' + escapeHtml(item.grade) : '—');
